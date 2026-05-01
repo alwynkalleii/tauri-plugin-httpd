@@ -1,0 +1,36 @@
+[package]
+name = "tauri-plugin-httpd"
+version = "0.1.0"
+description = "tauri-plugin-httpd"
+authors = ["Alwyn Kalle"]
+license = "MIT License"
+edition = "2024"
+rust-version = "1.95.0"
+repository = "https://github.com/alwynkalleii/tauri-plugin-httpd"
+
+[package.metadata.platforms.support]
+windows = { level = "full", notes = "" }
+linux = { level = "full", notes = "" }
+macos = { level = "full", notes = "" }
+android = { level = "none", notes = "" }
+ios = { level = "none", notes = "" }
+
+[workspace]
+members = [
+    ".", 
+    "examples/*/src-tauri" 
+]
+
+[workspace.dependencies]
+axum = "0.8.9"
+tauri = "2.11.0"
+tauri-build = { version = "2", features = [] }
+tokio = "1.52.1"
+tower-http = { version = "0.6.8", features = ["fs"] }
+
+
+[dependencies]
+axum = { workspace = true }
+tauri = { workspace = true }
+tokio = { workspace = true }
+tower-http = { workspace = true }
