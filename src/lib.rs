@@ -1,78 +1,48 @@
-use axum::Router;
-use std::net::SocketAddr;
-use tauri::Manager;
 use tauri::{
-    Runtime,
-    plugin::{Builder as PluginBuilder, TauriPlugin},
+  plugin::{Builder, TauriPlugin},
+  Manager, Runtime,
 };
-use tokio::net::TcpListener;
-use tower_http::services::ServeDir;
-enum ServiceType {
-    Dynamic(Router),
-    Static(String),
+
+pub use models::*;
+
+#[cfg(desktop)]
+mod desktop;
+#[cfg(mobile)]
+mod mobile;
+
+mod commands;
+mod error;
+mod models;
+
+pub use error::{Error, Result};
+
+#[cfg(desktop)]
+use desktop::Httpd;
+#[cfg(mobile)]
+use mobile::Httpd;
+
+/// Extensions to [`tauri::App`], [`tauri::AppHandle`] and [`tauri::Window`] to access the httpd APIs.
+pub trait HttpdExt<R: Runtime> {
+  fn httpd(&self) -> &Httpd<R>;
 }
-struct ServiceConfig {
-    port: u16,
-    content: ServiceType,
+
+impl<R: Runtime, T: Manager<R>> crate::HttpdExt<R> for T {
+  fn httpd(&self) -> &Httpd<R> {
+    self.state::<Httpd<R>>().inner()
+  }
 }
-pub struct Builder {
-    services: Vec<ServiceConfig>,
-}
 
-impl Builder {
-    pub fn new() -> Self {
-        Self {
-            services: Vec::new(),
-        }
-    }
-
-    pub fn listen(mut self, port: u16, router: Router) -> Self {
-        self.services.push(ServiceConfig {
-            port,
-            content: ServiceType::Dynamic(router),
-        });
-        self
-    }
-
-    pub fn listen_static(mut self, port: u16, path: &str) -> Self {
-        self.services.push(ServiceConfig {
-            port,
-            content: ServiceType::Static(path.to_string()),
-        });
-        self
-    }
-
-    pub fn build<R: Runtime>(self) -> TauriPlugin<R> {
-        let services = self.services;
-
-        PluginBuilder::new("httpd")
-            .setup(move |app, _api| {
-                for service in services {
-                    let addr = SocketAddr::from(([127, 0, 0, 1], service.port));
-                    let app_handle = app.clone();
-
-                    tauri::async_runtime::spawn(async move {
-                        let router = match service.content {
-                            ServiceType::Dynamic(r) => r,
-                            ServiceType::Static(raw_path) => {
-                                let physical_path =
-                                    app_handle.path().parse(&raw_path).expect("failed to parse path.");
-                                
-                                // if !physical_path.exists() {
-                                //     std::fs::create_dir_all(&physical_path).ok();
-                                // }
-
-                                Router::new().fallback_service(ServeDir::new(physical_path))
-                            }
-                        };
-
-                        let listener = TcpListener::bind(addr).await.unwrap();
-                        println!("🚀 server started: http://{}", addr);
-                        axum::serve(listener, router).await.unwrap();
-                    });
-                }
-                Ok(())
-            })
-            .build()
-    }
+/// Initializes the plugin.
+pub fn init<R: Runtime>() -> TauriPlugin<R> {
+  Builder::new("httpd")
+    .invoke_handler(tauri::generate_handler![commands::get_services, commands::stop_service, commands::listen_static])
+    .setup(|app, api| {
+      #[cfg(mobile)]
+      let httpd = mobile::init(app, api)?;
+      #[cfg(desktop)]
+      let httpd = desktop::init(app, api)?;
+      app.manage(httpd);
+      Ok(())
+    })
+    .build()
 }
