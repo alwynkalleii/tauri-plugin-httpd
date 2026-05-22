@@ -33,12 +33,14 @@ impl<R: Runtime> Httpd<R> {
     self.controllers.lock().unwrap().insert(label.to_string(), token);
 
     tauri::async_runtime::spawn(async move {
-      axum::serve(listener, router)
+      if let Err(e) = axum::serve(listener, router)
         .with_graceful_shutdown(async move {
           cloned_token.cancelled().await;
         })
         .await
-        .unwrap();
+      {
+        eprintln!("Error serving on port: {}", e);
+      }
     });
 
     self.services.lock().unwrap().push(Service { label: label.to_string(), port });
